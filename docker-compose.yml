@@ -1,0 +1,64 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: configurationservice
+      POSTGRES_USER: configuser
+      POSTGRES_PASSWORD: configpass
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./vg-ms-configurationservice/src/main/resources/supplier.sql:/docker-entrypoint-initdb.d/01-supplier.sql
+    networks:
+      - ms-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U configuser -d configurationservice"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+
+  configurationservice:
+    image: angie14/configurationservice
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      DB_USERNAME: configuser
+      DB_PASSWORD: configpass
+      DB_HOST: postgres
+      DB_PORT: 5432
+      SERVER_PORT: 5004
+      SPRING_R2DBC_URL: r2dbc:postgresql://postgres:5432/configurationservice
+      SPRING_R2DBC_USERNAME: configuser
+      SPRING_R2DBC_PASSWORD: configpass
+    ports:
+      - "5004:5004"
+    networks:
+      - ms-network
+    depends_on:
+      - postgres
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5004/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    deploy:
+      replicas: 2
+      restart_policy:
+        condition: on-failure
+
+# Volúmenes
+volumes:
+  postgres_data:
+    driver: local
+
+# Red
+networks:
+  ms-network:
+    driver: overlay
+    attachable: true
